@@ -1,0 +1,382 @@
+---
+title: "Projekt zaliczeniowy 4"
+author: "Osikowicz Paweł 416804"
+date: "21.12.2024"
+output: html_document
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Przygotowanie danych
+- Załaduj dane i przekształć zmienne jakościowe na typ 'factor'
+
+- Wyświetl podsumowanie danych. Na podstawie tego określ, które zmienne są jakościowe, a które ilościowe
+
+
+```{r}
+library("openxlsx")
+dataNA<- read.xlsx("temat7.xlsx")
+dataNA$Płeć=as.factor(dataNA$Płeć)
+dataNA$Kierunek_studiów=as.factor(dataNA$Kierunek_studiów)
+summary(dataNA)
+```
+- Ilościowe to: Nr indeksu, Wiek, Czas nauki oraz Średnia ocen, gdyż summary() pokazuje nam ich średnią, medianę itp.
+
+- Jakościowe to Płeć oraz Kierunek studiów
+
+
+# Obsługa brakujących danych
+
+
+Sprawdź, czy w zestawie danych występują wartośći 'NA'. Jeżeli tak:
+
+
+-	Dla zmiennych jakośiowych zastąp brakujące warości najczęściej występującą kategorią.
+
+- Dla zmiennych ilościowych zastąp brakujące wartośći średnią. Pamiętaj, aby dla zmiennej 'wiek' średnia była zaokrąglona do pełnych wartośći
+
+- Jeżeli 'NA' pojawia się w kolumnie Numer indeksu, usuń tą obserwację ze zbioru danych
+```{r}
+library(Hmisc)
+summary(dataNA)
+
+
+lenghtplec=sum(is.na(dataNA$Płeć))
+dataNA[is.na(dataNA$Płeć), 2] = rep("Kobieta",length = lenghtplec)
+
+lenghtkierunek=sum(is.na(dataNA$Kierunek_studiów))
+dataNA[is.na(dataNA$Kierunek_studiów), 3] = rep("Psychologia",length = lenghtkierunek)
+
+
+dataTemp=dataNA
+dataTemp$Wiek=round(impute(dataNA$Wiek,fun=mean))
+dataTemp$Czas_nauki=impute(dataNA$Czas_nauki,fun=mean)
+dataTemp$Średnia_ocen=impute(dataNA$Średnia_ocen,fun=mean)
+dataNA=dataTemp
+
+
+data = dataNA[!(is.na(dataNA$Numer_indeksu)), ]
+```
+Należy usunąć '*' przy niektórych wartościach, które powstały przy użyciu impute()
+np:
+```{r}
+data$Czas_nauki[15:20]
+
+
+library(stringr)
+library(dplyr)
+
+data$Czas_nauki = stringr::str_replace(data$Czas_nauki, '\\*', '')
+data$Czas_nauki =as.numeric(data$Czas_nauki)
+
+data$Wiek = stringr::str_replace(data$Wiek , '\\*', '')
+data$Wiek  =as.numeric(data$Wiek )
+
+data$Średnia_ocen = stringr::str_replace(data$Średnia_ocen , '\\*', '')
+data$Średnia_ocen  =as.numeric(data$Średnia_ocen )
+
+data$Czas_nauki[15:20]
+```
+
+
+# Funkcja wyznaczająca kwotę stypendium
+
+
+Napisz funkcję, która na podstawie średniej określi, czy danej osobie należy się stypendium, a jeśli tak, to o jakiej wysokości.
+
+Progi otrzymania stypendium:
+
+
+- Jeżeli średnia >= 4.5, to stypendium wynosi 750 zł,
+
+- Jeżeli średnia >= 4.7, to stypendium wynosi 850 zł,
+
+- Jeżeli średnia >= 4.9, to stypendium wynosi 950 zł,
+
+
+
+Argumentem funkcji powinna być ramka danych.
+
+
+Funkcja powinna zwrócić listę złożoną z 4 elementów:
+
+- liczby przyznanych stypendiów
+
+- macierzy/ramki danych z numerami indeksów stypendystów wraz z wyliczonymi kwotami
+
+- miesięcznego kosztu stypendium (sumy wszystkich przyznanych stypendiów)
+
+
+
+
+```{r}
+stypendium = function(df){
+  macierz4_5=subset(df, Średnia_ocen >= 4.5 & Średnia_ocen < 4.7, select = Numer_indeksu)
+  Kwota_stypendium=rep(750,nrow(macierz4_5))
+  macierz45=cbind(macierz4_5,Kwota_stypendium)
+  
+  macierz4_7=subset(df, Średnia_ocen >= 4.7 & Średnia_ocen < 4.9, select = Numer_indeksu)
+  Kwota_stypendium=rep(850,nrow(macierz4_7))
+  macierz47=cbind(macierz4_7,Kwota_stypendium)
+  
+  
+  macierz4_9=subset(df, Średnia_ocen >= 4.9 , select = Numer_indeksu)
+  Kwota_stypendium=rep(950,nrow(macierz4_9))
+  macierz49=cbind(macierz4_9,Kwota_stypendium)
+
+  
+  macierz=rbind(macierz45,macierz47,macierz49)
+  ile_stypendium=nrow(macierz)
+  suma_stypendiow=sum(macierz$Kwota_stypendium)
+  lista=list(macierz,ile_stypendium,suma_stypendiow)
+  names(lista) = c("Macierz stypendystów", "Ilość stypendiów", "Miesięczny koszt stypendiów")
+  return(lista)
+  
+}
+stypendium(data)
+```
+Widzimy, że otrzymaliśmy pustą listę jako wynik. Jest tak ponieważ żadna z osób nie osiągnęła progu średniej 4.5
+```{r}
+summary(data)
+```
+Nie powinno nas to dziwić, gdyż jak widzimy maksymalna średnia to 4.1
+Zmniejszmy więc progi, żeby sprawdzić czy funkcja faktycznie działa
+
+
+```{r}
+stypendium = function(df){
+  macierz4_5=subset(df, Średnia_ocen >= 3.85 & Średnia_ocen < 3.95, select = Numer_indeksu)
+  Kwota_stypendium=rep(750,nrow(macierz4_5))
+  macierz45=cbind(macierz4_5,Kwota_stypendium)
+  
+  macierz4_7=subset(df, Średnia_ocen >= 3.95 & Średnia_ocen < 4.05, select = Numer_indeksu)
+  Kwota_stypendium=rep(850,nrow(macierz4_7))
+  macierz47=cbind(macierz4_7,Kwota_stypendium)
+  
+  
+  macierz4_9=subset(df, Średnia_ocen >= 4.05 , select = Numer_indeksu)
+  Kwota_stypendium=rep(950,nrow(macierz4_9))
+  macierz49=cbind(macierz4_9,Kwota_stypendium)
+
+  
+  macierz=rbind(macierz45,macierz47,macierz49)
+  ile_stypendium=nrow(macierz)
+  suma_stypendiow=sum(macierz$Kwota_stypendium)
+  lista=list(macierz,ile_stypendium,suma_stypendiow)
+  names(lista) = c("Macierz stypendystów", "Ilość stypendiów", "Miesięczny koszt stypendiów")
+  return(lista)
+  
+}
+stypendium(data)
+```
+
+# Wykres słupkowy dla kierunku studiów i płci
+
+- Używając biblioteki ggplot, stwórz wykres słupkowy (pionowe słupki) porównujący kierunek studiów z płcią.
+Wykres powinien mieć odpowiednio podpisane osie, tytuł, legendę oraz zmienione kolory słupków i tła
+
+
+
+```{r}
+library(ggplot2)
+ggplot(data, aes(x = Kierunek_studiów, fill = Płeć)) +
+  geom_bar(position = "dodge") + 
+  scale_fill_manual(values = c("lightgreen", "lightblue")) +
+  labs(title="Stosunek płci do studiowanego kierunku",x = "Kierunek studiów", y = "Ilość studentów", fill = "Płeć")+
+  theme(panel.background = element_rect(fill = "white",linewidth = 4),
+                panel.grid.major = element_line(colour = "black", linewidth = (0.7)),
+                panel.grid.minor = element_line(linewidth = (0.2), colour =  "lightgrey"),
+                panel.border = element_rect(colour = "black", fill=NA, linewidth=0.4))
+
+```
+
+
+
+
+ - Na podstawie otrzymanego wykresu, opisz, jakie wnioski można wyciągnąć na temat zależności między płcią, a kierunkiem studiów w zbiorze danych.
+ 
+Ciężko jest doszukać się większych zależności między płcią a wyborem studiów. Proporcje liczby mężczyzn do liczby kobiet na danych kierunkach są do siebie przybliżone 
+Jedyne co możemy zauważyć to to, że większość studentów to kobiety.
+
+# Histogram dla średniej ocen
+
+- Stwórz histogram dla średniej ocen, dodając linię reprezentującą jądrowy estymator gęstości oraz przerywane linie oznaczające średnią, modę i medianę. Oznacz osie, nadaj tytuł, zmień kolory histogramu oraz linii i dodaj legendę (legendy powinny uwzględniać styl liniii, np. przerywana linia w legendzie odpowiada przerywanej linii na wykresie)
+
+
+
+
+```{r}
+library("modeest")
+
+ggplot(data,aes(x = Średnia_ocen,y=after_stat(density))) +
+  geom_histogram( fill = "pink1", color = "black",bins=30)+
+  geom_vline(aes(xintercept=mean(Średnia_ocen), color="średnia"), linetype="dashed", linewidth=1) +
+  geom_vline(aes(xintercept=median(Średnia_ocen), color="mediana"), linetype="dashed", linewidth=1) +
+  geom_vline(aes(xintercept=mlv(Średnia_ocen,method = "Venter"), color="moda"), linetype="dashed", linewidth=1) +
+  #geom_density( aes(color="gestosc"))+
+  stat_density(aes(x=Średnia_ocen, colour="gestosc"),geom="line",position="identity")+
+  scale_color_manual(name = "Legenda", values = c(średnia = "red", mediana = "blue",moda="green",gestosc="black"))+
+  labs(title = "Średnia ocen studentów", x = "Średnia", y = "liczba studentów")
+
+
+
+
+
+```
+
+
+- Określ charakterystykę rozkładu: modalność, skośność i symetryczność. 
+
+Jest to rozkład jednomodalny i symetryczny (gdyż średnia, moda i mediana są sobie praktycznie równe).
+
+
+# Wykresy pudełkowe dla czasu nauki a kierunek studiów
+
+- Przy użyciu ggplot narysuj wykresy pudełkowe dla czasu nauki w podziale na kierunek studiów. Wykres powinien mieć podpisane osie, tytuł oraz zmienone kolory
+
+
+
+```{r}
+ggplot(data, aes(x = Czas_nauki, y = Kierunek_studiów)) +
+  geom_boxplot(outlier.colour="red",fill="cyan") +
+  labs(title = "Wykres pudełkowy czas nauki z podziałem na kierunek studiów",
+       x = "Czas nauki w godzinach",
+       y = "Kierunek studiów")
+
+```
+
+
+
+- Na podstawie wykresu określ, czy rozkłady czasu nauki różnią się w zależności od kierunku. Który kierunek wymaga średnio najwięcej czasu, a który najmniej? Który kierunek charakteryzuje się największą wariancją? Czy są widoczne wartości odstające i jak je zidentyfikować?
+
+Średnio najwięcej czasu wymaga kierunek Ekonomia, a najmniej Psychologia.
+Największą wariancją charakteryzuje się kierunek Ekonomia.
+Są widoczne wartości odstające, tzw 'outliers'. U nas są to zaznaczone na czerwono punkty znajdujące się poza wąsami danego wykresu. 
+Np. najmniejszą wartością na całym wykresie jest wartość odstająca dla kierunku Biologia, wartość ta jest bardzo bliska zeru.
+Wartości przyjmujące największe wartości są na kierunkach Ekonomia oraz Informatyka. Tam jest około 6 przypadków, w których czas nauki przekracza 11 godzin.
+
+
+
+# Analiza rozkładu czasu nauki dla najliczniejszego kierunku studiów
+
+- Wybierz czas nauki dla najliczniejszego kierunku studiów. Przeprowadź analizę rozkładu: przetestuj i porównaj co najmniej dwa rózne rozkłady, wyestymuj ich parametry i oceń dopasowanie
+
+
+```{r}
+library("fitdistrplus")
+naukamacierz=subset(data, Kierunek_studiów=="Psychologia" , select = Czas_nauki)
+nauka=naukamacierz$Czas_nauki
+
+descdist(nauka)
+
+
+normalize <- function(x) {
+  return((x - min(x)) / (max(x) - min(x)))
+}
+
+nauka_norm=normalize(nauka)
+nauka_norm[nauka_norm==0]=0.00001
+nauka_norm[nauka_norm==1]=0.99999
+
+dist_beta=fitdist(nauka_norm, "beta")
+plot(dist_beta)
+
+dist_gamma <- fitdist(nauka_norm, "gamma")
+plot(dist_gamma) 
+
+dist_norm <- fitdist(nauka_norm, "norm")
+plot(dist_norm) 
+
+dist_exp <- fitdist(nauka_norm, "exp")
+plot(dist_exp) 
+
+gof <- gofstat(list(dist_beta, dist_gamma,dist_norm,dist_exp), fitnames = c("Beta", "Gamma","Normalny","Wykładniczy"))
+print(gof)
+
+```
+Im mniejsza wartość AIC oraz BIC, tym lepsze dopasowanie rozkładu do danych. U nas
+rozkład normalny pasuje lepiej niż pozostałe, gdyż ma mniejsze wartości dla tych kryteriów.
+
+
+
+
+
+# Wykres zależności średniej ocen do czasu nauki dla kierunku "Biologia"
+
+- Stwórz wykres punktowy, przedstawiający zależność średniej ocen od czasu nauki dla kierunku "Biologia".
+Wykres powinien mieć podpisane osie, tytuł, zmienione kolory oraz legendę.
+
+- Na podstawie wykresu określ, jaki rodzaj zależności występuje między zmiennymi. Oblicz korelację między średnią ocen a czasem nauki. Sprawdż założenia regresji liniowej, wyestymuj współczynniki prostej regresji i dodaj ją na wykres. Przeprowadż rózwnież diagnostykę modelu za pomocą odpowiednich wykresów.
+
+
+
+
+```{r}
+library("ggpubr")
+datab=subset(data, Kierunek_studiów == "Biologia", select = Numer_indeksu:Średnia_ocen)
+
+
+plot(datab$Czas_nauki,datab$Średnia_ocen, xlab="Czas nauki", ylab="Średnia ocen",main="Związek między czasem nauki a średnią ocen",col="red")
+legend(0.1, 4.1, legend=c("Pojedyncze obserwacje"),  
+       fill = c("red") 
+)
+
+```
+
+
+Współczynnik korelacji między danymi:
+```{r}
+
+cor(datab$Średnia_ocen,datab$Czas_nauki)
+
+
+```
+Występuje słaba zależność liniowa między danymi
+
+```{r}
+model = lm(datab$Średnia_ocen~datab$Czas_nauki)
+plot(datab$Czas_nauki,datab$Średnia_ocen, xlab="Czas nauki", ylab="Średnia ocen",main="Związek między czasem nauki a średnią ocen",col="red")
+abline(b=model$coeff[2], a=model$coeff[1],col="blue")
+legend(0.1, 4.1, legend=c("Pojedyncze obserwacje", "Prosta regresji"),  
+       fill = c("red","blue") 
+)
+summary(model)
+model$coeff[2]
+model$coeff[1]
+```
+
+
+```{r}
+
+summary(model)
+par(mfrow=c(2,2))
+plot(model)
+par(mfrow=c(1,1))
+```
+Sprawdzamy założenia regresji liniowej używając wykresów:
+
+Wykres "Residuals vs Fitted" czarwona pozioma linia dla wartości 2.8 spada poniżej zera o wartość 0,25,
+
+Wykres "Q-Q Residuals" jest przybliżony do diagonalnej prostej x=y, tak powinno być,
+
+Wykres "Scale Location" podobnie jak "Residuals vs Fitted" nie do końca odpowiada prostej poziomej,
+
+Wykres "Residuals vs Levarage", żadne zmienne nie wypadają poza tzw "dystans Cook'a", jest dobrze,
+
+
+Wykresy "Residuals vs Fitted" oraz "Scale Location" mówią nam, że założenia nie zostały spełnione.
+Dodatkowo zauważmy wysoką wartośc "p value"
+
+Dodatkowo warto zauważyć, że model jest słabo dopasowany, gdyż wartości R^2 oraz R^2adj są dalekie od 1:
+```{r}
+summary(model)$r.squared
+summary(model)$adj.r.squared
+```
+Podsumowując, założenia regresji liniowej nie są spełnione, oraz dany model nie jest dopasowany odpowiednio.
+
+
